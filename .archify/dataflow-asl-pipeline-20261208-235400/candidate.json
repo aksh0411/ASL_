@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "ASL Sign-to-Sentence AI Pipeline",
+    "output": ".archify/dataflow-asl-pipeline-20261208-235400/asl-pipeline.html",
+    "viewBox": [1080, 560],
+    "quality_profile": "showcase"
+  },
+  "stages": [
+    { "label": "1. Data & Capture" },
+    { "label": "2. Extract Landmarks" },
+    { "label": "3. Train & Normalize" },
+    { "label": "4. Model & Buffer" },
+    { "label": "5. Sentence & Polish" }
+  ],
+  "nodes": [
+    { "id": "kaggle_gislr", "type": "database", "label": "Kaggle GISLR", "sublabel": "train.csv + .parquet", "stage": 0, "row": 0, "tag": "asl-signs" },
+    { "id": "webcam", "type": "frontend", "label": "Windows Webcam", "sublabel": "webcam_app.py (3:4)", "stage": 0, "row": 2, "tag": "30 FPS" },
+    { "id": "kaggle_extract", "type": "backend", "label": "Parquet Extractor", "sublabel": "train_asl_kaggle.ipynb", "stage": 1, "row": 0, "tag": "64 dots" },
+    { "id": "mediapipe", "type": "external", "label": "MediaPipe Tasks", "sublabel": "Hand + Pose + Face", "stage": 1, "row": 2, "tag": "on-device" },
+    { "id": "kaggle_train", "type": "cloud", "label": "Kaggle GPU Train", "sublabel": "Conv1D + BiLSTM", "stage": 2, "row": 0, "tag": "70/15/15" },
+    { "id": "feature_norm", "type": "backend", "label": "Feature Normalizer", "sublabel": "asl_features.py", "stage": 2, "row": 2, "tag": "192 / 144" },
+    { "id": "ckpt_store", "type": "database", "label": "Model Artifacts", "sublabel": "sign_model.pt + json", "stage": 3, "row": 0, "tag": "PyTorch" },
+    { "id": "lstm_infer", "type": "backend", "label": "Sequence Model", "sublabel": "asl_model.py", "stage": 3, "row": 2, "tag": "32 frames" },
+    { "id": "ollama_llm", "type": "external", "label": "Ollama llama3.2:3b", "sublabel": "ollama_polisher.py", "stage": 4, "row": 0, "tag": "async HTTP" },
+    { "id": "hud_display", "type": "frontend", "label": "Live HUD Window", "sublabel": "Signs + English + GIF", "stage": 4, "row": 1, "tag": "OpenCV" },
+    { "id": "debouncer", "type": "backend", "label": "Sentence Builder", "sublabel": "sentence_builder.py", "stage": 4, "row": 2, "tag": "80% x 6" }
+  ],
+  "flows": [
+    { "id": "gislr-to-extract", "from": "kaggle_gislr", "to": "kaggle_extract", "label": "parquet landmarks", "classification": "raw coords", "variant": "default" },
+    { "id": "extract-to-train", "from": "kaggle_extract", "to": "kaggle_train", "label": "(N, 32, 192) tensors", "classification": "participant split", "variant": "emphasis", "labelAt": [423, 108] },
+    { "id": "train-to-ckpt", "from": "kaggle_train", "to": "ckpt_store", "label": "best val weights", "classification": "sign_model.pt", "variant": "emphasis" },
+    { "id": "ckpt-to-infer", "from": "ckpt_store", "to": "lstm_infer", "label": "load_checkpoint()", "classification": "weights_only", "variant": "dashed", "labelAt": [745, 271] },
+    { "id": "webcam-to-mp", "from": "webcam", "to": "mediapipe", "label": "3:4 RGB crop", "classification": "unflipped", "variant": "emphasis" },
+    { "id": "mp-to-norm", "from": "mediapipe", "to": "feature_norm", "label": "64 3D dots", "classification": "hand+pose+face", "variant": "emphasis" },
+    { "id": "norm-to-infer", "from": "feature_norm", "to": "lstm_infer", "label": "(1, 32, 192) window", "classification": "rolling deque", "variant": "emphasis" },
+    { "id": "infer-to-debounce", "from": "lstm_infer", "to": "debouncer", "label": "word + confidence", "classification": "softmax", "variant": "emphasis" },
+    { "id": "debounce-to-ollama", "from": "debouncer", "to": "ollama_llm", "label": "glosses", "classification": "pause / Space", "variant": "default", "fromSide": "right", "toSide": "right", "via": [[1036, 385], [1036, 157]], "labelAt": [1042, 318] },
+    { "id": "ollama-to-hud", "from": "ollama_llm", "to": "hud_display", "label": "English sentence", "classification": "rewritten", "variant": "emphasis", "route": "straight", "fromSide": "bottom", "toSide": "top", "labelAt": [905, 214] },
+    { "id": "debounce-to-hud", "from": "debouncer", "to": "hud_display", "label": "raw Signs line", "classification": "live gloss", "variant": "dashed", "route": "straight", "fromSide": "top", "toSide": "bottom", "labelAt": [905, 328] }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Offline Kaggle Training (Top Row)",
+      "items": [
+        "train_asl_kaggle.ipynb filters Kaggle asl-signs and extracts 64 landmarks per frame",
+        "Splits by participant_id (70/15/15) so validation and test measure unseen signers",
+        "Exports model/sign_model.pt, model/labels.json, and PNG evaluation charts"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Real-Time Webcam Inference (Bottom Row)",
+      "items": [
+        "webcam_app.py center-crops 3:4 portrait frames to match smartphone GISLR geometry",
+        "asl_features.py centers on shoulders and scales by shoulder width for identical training/live math",
+        "Auto-detects v1 (144 features) vs v2 (192 features with face landmarks) from sign_model.pt"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Sentence Debounce & Ollama Polish",
+      "items": [
+        "sentence_builder.py requires >=80% confidence for 6 consecutive frames to prevent flicker",
+        "ollama_polisher.py calls localhost:11434 (llama3.2:3b) on a background thread on 1.5s pause or Space",
+        "OpenCV HUD stays at 30 FPS and displays both raw Signs and rewritten English"
+      ]
+    }
+  ]
+}

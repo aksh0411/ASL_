@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "ASL Live Sign-to-Sentence Sequence",
+    "output": ".archify/sequence-asl-live-loop-20261212-163200/asl-live-loop.html",
+    "viewBox": [1080, 580],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    { "id": "user", "type": "external", "label": "User", "sublabel": "ASL signer" },
+    { "id": "webcam", "type": "frontend", "label": "OpenCV HUD", "sublabel": "webcam_app.py" },
+    { "id": "mediapipe", "type": "external", "label": "MediaPipe", "sublabel": "VIDEO tasks" },
+    { "id": "features", "type": "backend", "label": "Normalizer", "sublabel": "asl_features.py" },
+    { "id": "pytorch", "type": "backend", "label": "PyTorch AI", "sublabel": "BiLSTM / MLP" },
+    { "id": "debouncer", "type": "backend", "label": "Debouncer", "sublabel": "SentenceBuilder" },
+    { "id": "ollama", "type": "cloud", "label": "Ollama 3B", "sublabel": "llama3.2:3b" }
+  ],
+  "segments": [
+    { "from": 150, "to": 244, "label": "1. Capture & Landmarks" },
+    { "from": 252, "to": 352, "label": "2. Normalize & Predict" },
+    { "from": 362, "to": 468, "label": "3. Sentence & Ollama Polish" }
+  ],
+  "messages": [
+    { "id": "sign-input", "from": "user", "to": "webcam", "y": 164, "label": "perform sign / letter", "variant": "default" },
+    { "id": "crop-frame", "from": "webcam", "to": "mediapipe", "y": 196, "label": "3:4 RGB frame + ts_ms", "variant": "emphasis" },
+    { "id": "extract-dots", "from": "mediapipe", "to": "features", "y": 228, "label": "64 or 21 3D dots", "variant": "default" },
+    { "id": "run-model", "from": "features", "to": "pytorch", "y": 266, "label": "(32,192) or (63,) numbers", "variant": "emphasis" },
+    { "id": "class-probs", "from": "pytorch", "to": "debouncer", "y": 300, "label": "top-2 probs + margin", "variant": "return" },
+    { "id": "raw-signs", "from": "debouncer", "to": "webcam", "y": 334, "label": "commit word / letter", "variant": "return" },
+    { "id": "polish-req", "from": "debouncer", "to": "ollama", "y": 378, "label": "gloss list (pause / Space)", "variant": "dashed" },
+    { "id": "polish-resp", "from": "ollama", "to": "webcam", "y": 414, "label": "rewritten English", "variant": "emphasis" },
+    { "id": "render-hud", "from": "webcam", "to": "user", "y": 448, "label": "show Signs + English + FPS", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "webcam", "from": 164, "to": 454, "type": "frontend" },
+    { "participant": "mediapipe", "from": 192, "to": 234, "type": "external" },
+    { "participant": "features", "from": 224, "to": 272, "type": "backend" },
+    { "participant": "pytorch", "from": 262, "to": 306, "type": "backend" },
+    { "participant": "debouncer", "from": 296, "to": 384, "type": "backend" },
+    { "participant": "ollama", "from": 374, "to": 420, "type": "cloud" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Numbers Only (No Raw Pixels)",
+      "items": [
+        "MediaPipe extracts 3D dots on hands, pose, and face in VIDEO tracking mode",
+        "asl_features.py normalizes dots by shoulder width (words) or pixel palm length (A-Z)",
+        "No camera pixels or drawn skeleton images enter PyTorch"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Dual Classifier & Async Rewrite",
+      "items": [
+        "WORDS mode runs Conv1D + BiLSTM over 32 frames; SPELL mode runs AlphabetMLP on 1 frame",
+        "SentenceBuilder filters jitter using confidence + margin + streak rules",
+        "Ollama llama3.2:3b runs on a background thread so OpenCV stays responsive"
+      ]
+    }
+  ]
+}

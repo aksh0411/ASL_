@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "ASL Word & Fingerspelling Flowchart",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-asl-flowchart-20261212-163200/asl-flowchart.html"
+  },
+  "lanes": [
+    { "id": "words", "label": "WORDS Mode (100 Signs)" },
+    { "id": "core", "label": "Webcam Capture & HUD" },
+    { "id": "spell", "label": "SPELL (A-Z) & Ollama" }
+  ],
+  "phases": [
+    { "id": "acquire", "label": "1. Capture & Dots", "fromCol": 0, "toCol": 1 },
+    { "id": "classify", "label": "2. Normalize & Classify", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "deliver", "label": "3. Debounce & Rewrite", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "words_branch", "label": "Temporal sequence path", "lane": "words", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "spell_branch", "label": "Static letter path", "lane": "spell", "fromCol": 2, "toCol": 3, "variant": "default" }
+  ],
+  "mainPath": ["user", "cam", "mp", "norm_w", "bilstm", "sb", "hud"],
+  "nodes": [
+    { "id": "user", "lane": "core", "col": 0, "type": "external", "label": "User", "sublabel": "performs gesture", "width": 132 },
+    { "id": "cam", "lane": "core", "col": 1, "type": "frontend", "label": "OpenCV Camera", "sublabel": "3:4 RGB crop", "width": 132 },
+    { "id": "mp", "lane": "core", "col": 2, "type": "external", "label": "MediaPipe VIDEO", "sublabel": "Hand + Pose + Face", "tag": "dots only", "width": 136 },
+    { "id": "norm_w", "lane": "words", "col": 2, "type": "backend", "label": "Shoulder Norm", "sublabel": "32 x 192 buffer", "width": 136 },
+    { "id": "bilstm", "lane": "words", "col": 3, "type": "backend", "label": "Conv1D + BiLSTM", "sublabel": "sign_model.pt", "tag": "100 words", "width": 136 },
+    { "id": "norm_a", "lane": "spell", "col": 2, "type": "backend", "label": "Pixel Palm Norm", "sublabel": "1 x 63 hand", "width": 136 },
+    { "id": "mlp", "lane": "spell", "col": 3, "type": "backend", "label": "AlphabetMLP", "sublabel": "alphabet_model.pt", "tag": "A-Z", "width": 136 },
+    { "id": "sb", "lane": "core", "col": 4, "type": "backend", "label": "SentenceBuilder", "sublabel": "streak + margin", "width": 136 },
+    { "id": "ollama", "lane": "spell", "col": 4, "type": "cloud", "label": "Ollama 3B", "sublabel": "llama3.2:3b async", "width": 136 },
+    { "id": "hud", "lane": "core", "col": 5, "type": "frontend", "label": "HUD Display", "sublabel": "Signs + English + FPS", "width": 136 }
+  ],
+  "edges": [
+    { "id": "user-cam", "from": "user", "to": "cam", "variant": "default", "role": "main" },
+    { "id": "cam-mp", "from": "cam", "to": "mp", "label": "frames", "variant": "emphasis", "role": "main" },
+    { "id": "mp-normw", "from": "mp", "to": "norm_w", "label": "64 dots", "variant": "emphasis", "role": "branch" },
+    { "id": "normw-bilstm", "from": "norm_w", "to": "bilstm", "variant": "emphasis", "role": "branch" },
+    { "id": "bilstm-sb", "from": "bilstm", "to": "sb", "label": "word prob", "variant": "emphasis", "role": "branch" },
+    { "id": "mp-norma", "from": "mp", "to": "norm_a", "label": "21 dots", "variant": "default", "role": "branch" },
+    { "id": "norma-mlp", "from": "norm_a", "to": "mlp", "variant": "default", "role": "branch" },
+    { "id": "mlp-sb", "from": "mlp", "to": "sb", "label": "letter prob", "variant": "default", "role": "branch" },
+    { "id": "sb-hud", "from": "sb", "to": "hud", "label": "raw Signs", "variant": "emphasis", "role": "main" },
+    { "id": "sb-ollama", "from": "sb", "to": "ollama", "label": "pause / Space", "variant": "dashed", "role": "async" },
+    { "id": "ollama-hud", "from": "ollama", "to": "hud", "label": "English", "variant": "emphasis", "role": "return" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Why This Beats Old DFD Diagrams",
+      "items": [
+        "Replaces raw grayscale thresholding + 2D CNN with MediaPipe 3D coordinate tracking",
+        "Shows both live branches: 32-frame BiLSTM for moving words and 1-frame MLP for A-Z",
+        "Includes SentenceBuilder debouncing and non-blocking Ollama grammar rewriting"
+      ]
+    }
+  ]
+}

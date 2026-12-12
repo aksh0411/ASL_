@@ -1,0 +1,26 @@
+# Python & Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+*.tmp
+*.log
+.env
+.ipynb_checkpoints/
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# Large Model Weights & Downloaded MediaPipe Bundles
+# (Upload model/*.pt to GitHub Releases so visitors can download them cleanly)
+model/*.pt
+model/mediapipe_tasks/
+
+# Kaggle Feature Caches & Duplicate Exports
+*.npz
+__results___files/
+
+# Temporary Archify Verification Receipts (keep asl-pipeline.html and candidate.json)
+.archify/*/*.finalize*.json
+.archify/*/*.browser-check.json
+.archify/*/*.delivery.json
